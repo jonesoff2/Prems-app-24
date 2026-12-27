@@ -1,0 +1,660 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidMonthKey(val) {
+      return val is string && val.size() == 7 && val.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidYearKey(val) {
+      return val is string && val.size() == 4 && val.matches('^[0-9]{4}$');
+    }
+
+    // SHA-256 digest of the configured admin code
+    function validAdminCodeHash() {
+      return '440d95df5ae6b5160c1c94dc804ff326ef28fb7b9cd3b25c8557b69448dae7e8';
+    }
+
+    function isAdmin() {
+      let adminPath = /databases/$(database)/documents/admins/$(request.auth.uid);
+      return isSignedIn() &&
+             exists(adminPath) &&
+             ('roleVersion' in get(adminPath).data) &&
+             get(adminPath).data.roleVersion == 2;
+    }
+
+    function isNotBanned() {
+      let profilePath = /databases/$(database)/documents/user_profiles/$(request.auth.uid);
+      return !exists(profilePath) ||
+             !('banStatus' in get(profilePath).data) ||
+             get(profilePath).data.banStatus == 'NONE' ||
+             (get(profilePath).data.banStatus == 'TEMP' &&
+              ('bannedUntilMs' in get(profilePath).data) &&
+              request.time.toMillis() >= get(profilePath).data.bannedUntilMs);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'PUBLIC' &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 600)) &&
+             data.totalCaptures is int && data.totalCaptures >= 0 && data.totalCaptures <= 100000 &&
+             data.firstPlaces is int && data.firstPlaces >= 0 && data.firstPlaces <= 100000 &&
+             data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 10000 &&
+             data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000 &&
+             data.bestRank is int && data.bestRank >= 0 && data.bestRank <= 1000000 &&
+             data.allTimePoints is int && data.allTimePoints >= 0 && data.allTimePoints <= 100000000 &&
+             (!('lastCaptureDateKey' in data) || data.lastCaptureDateKey == null || data.lastCaptureDateKey == '' || isValidDateKey(data.lastCaptureDateKey)) &&
+             (!('lastCaptureAt' in data) || data.lastCaptureAt == null || (data.lastCaptureAt is timestamp && data.lastCaptureAt <= request.time)) &&
+             data.unlockedTrophies is list && data.unlockedTrophies.size() <= 205 &&
+             (data.unlockedTrophies.size() == 0 || data.unlockedTrophies[0] is string) &&
+             (!('lunarPoints' in data) || data.lunarPoints == null || (data.lunarPoints is int && data.lunarPoints >= 0 && data.lunarPoints <= 10000000)) &&
+             (!('avatarIcon' in data) || data.avatarIcon == null || (data.avatarIcon is string && data.avatarIcon.size() >= 1 && data.avatarIcon.size() <= 32)) &&
+             (!('avatarPhotoBase64' in data) || data.avatarPhotoBase64 == null || (data.avatarPhotoBase64 is string && data.avatarPhotoBase64.size() <= 120000)) &&
+             (!('profileEditCount' in data) || data.profileEditCount == null || (data.profileEditCount is int && data.profileEditCount >= 0 && data.profileEditCount <= 1000000)) &&
+             (!('cardTheme' in data) || data.cardTheme == null || (data.cardTheme is string && data.cardTheme.matches('^[a-z0-9_]{1,32}$'))) &&
+             (!('cardFrame' in data) || data.cardFrame == null || (data.cardFrame is string && data.cardFrame.matches('^[a-z0-9_]{1,32}$'))) &&
+             (!('cardBio' in data) || data.cardBio == null || (data.cardBio is string && data.cardBio.size() <= 100)) &&
+             (!('featuredTrophyId' in data) || data.featuredTrophyId == null || (data.featuredTrophyId is string && data.featuredTrophyId.size() <= 64)) &&
+             (!('favoriteTrackTitle' in data) || data.favoriteTrackTitle == null || (data.favoriteTrackTitle is string && data.favoriteTrackTitle.size() <= 120)) &&
+             (!('favoriteTrackArtist' in data) || data.favoriteTrackArtist == null || (data.favoriteTrackArtist is string && data.favoriteTrackArtist.size() <= 120)) &&
+             (!('favoriteTrackUrl' in data) || data.favoriteTrackUrl == null || (data.favoriteTrackUrl is string && data.favoriteTrackUrl.size() <= 300)) &&
+             (!('favoriteTrackPreviewUrl' in data) || data.favoriteTrackPreviewUrl == null || (data.favoriteTrackPreviewUrl is string && data.favoriteTrackPreviewUrl.size() <= 500)) &&
+             (!('appBackdrop' in data) || data.appBackdrop == null || (data.appBackdrop is string && data.appBackdrop in ['midnight', 'nebula', 'aurora', 'galaxy', 'eclipse', 'golden'])) &&
+             (!('unlockedShopItems' in data) || data.unlockedShopItems == null || (data.unlockedShopItems is list && data.unlockedShopItems.size() <= 200 && (data.unlockedShopItems.size() == 0 || data.unlockedShopItems[0] is string))) &&
+             (!('countryCode' in data) || data.countryCode == null || (data.countryCode is string && (data.countryCode.size() == 0 || data.countryCode.matches('^[A-Za-z]{2}$')))) &&
+             (!('firstName' in data) || data.firstName == null || (data.firstName is string && data.firstName.size() <= 50)) &&
+             (!('birthDate' in data) || data.birthDate == null || (data.birthDate is string && data.birthDate.size() <= 40)) &&
+             (!('banStatus' in data) || data.banStatus == null || (data.banStatus == 'NONE' || data.banStatus == 'TEMP' || data.banStatus == 'PERM')) &&
+             (!('bannedUntilMs' in data) || data.bannedUntilMs == null || (data.bannedUntilMs is int && data.bannedUntilMs >= 0)) &&
+             (!('banReason' in data) || data.banReason == null || (data.banReason is string && data.banReason.size() <= 240)) &&
+             (!('spotifyLinked' in data) || data.spotifyLinked == null || data.spotifyLinked is bool) &&
+             (!('spotifyDisplayName' in data) || data.spotifyDisplayName == null || (data.spotifyDisplayName is string && data.spotifyDisplayName.size() <= 80)) &&
+             (!('spotifyCurrentTrack' in data) || data.spotifyCurrentTrack == null || (data.spotifyCurrentTrack is string && data.spotifyCurrentTrack.size() <= 140)) &&
+             (!('spotifyCurrentArtist' in data) || data.spotifyCurrentArtist == null || (data.spotifyCurrentArtist is string && data.spotifyCurrentArtist.size() <= 140)) &&
+             (!('spotifyCurrentTrackId' in data) || data.spotifyCurrentTrackId == null || (data.spotifyCurrentTrackId is string && data.spotifyCurrentTrackId.size() <= 64)) &&
+             (!('spotifyCurrentTrackUrl' in data) || data.spotifyCurrentTrackUrl == null || (data.spotifyCurrentTrackUrl is string && data.spotifyCurrentTrackUrl.size() <= 300)) &&
+             (!('spotifyCurrentPreviewUrl' in data) || data.spotifyCurrentPreviewUrl == null || (data.spotifyCurrentPreviewUrl is string && data.spotifyCurrentPreviewUrl.size() <= 500)) &&
+             (!('spotifyUpdatedAtMs' in data) || data.spotifyUpdatedAtMs == null || (data.spotifyUpdatedAtMs is int && data.spotifyUpdatedAtMs >= 0)) &&
+             (!('spotifyBonusClaimed' in data) || data.spotifyBonusClaimed == null || data.spotifyBonusClaimed is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserSettings(data) {
+      return data.notificationsEnabled is bool &&
+             data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23 &&
+             data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59 &&
+             (!('reminderTimes' in data) || (data.reminderTimes is list && data.reminderTimes.size() >= 1 && data.reminderTimes.size() <= 12)) &&
+             (!('languageCode' in data) || (data.languageCode == 'fr' || data.languageCode == 'en' || data.languageCode == 'fi')) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMoonCapture(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'PUBLIC' &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 600)) &&
+             (!('avatarIcon' in data) || (data.avatarIcon is string && data.avatarIcon.size() >= 1 && data.avatarIcon.size() <= 32)) &&
+             isValidDateKey(data.dateKey) &&
+             isValidMonthKey(data.monthKey) &&
+             isValidYearKey(data.yearKey) &&
+             data.moonPhase is string && data.moonPhase.size() >= 1 && data.moonPhase.size() <= 40 &&
+             data.clarityScore is int && data.clarityScore >= 1 && data.clarityScore <= 100 &&
+             data.aiComment is string && data.aiComment.size() >= 1 && data.aiComment.size() <= 280 &&
+             data.points is int && data.points >= 1 && data.points <= 500 &&
+             data.rankBonusApplied is bool &&
+             data.captureHour is int && data.captureHour >= 0 && data.captureHour <= 23 &&
+             (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() <= 32)) &&
+             (!('countryCode' in data) || (data.countryCode is string && (data.countryCode.size() == 0 || data.countryCode.matches('^[A-Z]{2}$')))) &&
+             data.capturedAt is timestamp && data.capturedAt <= request.time;
+    }
+
+    function isValidCapturePhoto(data) {
+      return data.captureId is string && data.captureId.size() >= 1 && data.captureId.size() <= 160 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidDateKey(data.dateKey) &&
+             data.moonPhase is string && data.moonPhase.size() >= 1 && data.moonPhase.size() <= 40 &&
+             data.clarityScore is int && data.clarityScore >= 1 && data.clarityScore <= 100 &&
+             data.photoBase64 is string && data.photoBase64.size() >= 1 && data.photoBase64.size() <= 320000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGameEvent(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
+             data.bonusPoints is int && data.bonusPoints >= 0 && data.bonusPoints <= 25 &&
+             (data.status == 'ACTIVE' || data.status == 'ENDED') &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMoonReport(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidDateKey(data.dateKey) &&
+             data.aiComment is string && data.aiComment.size() >= 1 && data.aiComment.size() <= 280 &&
+             data.aiConfidence is int && data.aiConfidence >= 0 && data.aiConfidence <= 100 &&
+             (!('userNote' in data) || (data.userNote is string && data.userNote.size() <= 280)) &&
+             data.photoBase64 is string && data.photoBase64.size() >= 1 && data.photoBase64.size() <= 320000 &&
+             data.penaltyPoints is int && data.penaltyPoints >= 0 && data.penaltyPoints <= 10 &&
+             (data.status == 'PENDING' || data.status == 'APPROVED' || data.status == 'REJECTED') &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 280)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             ('codeHash' in data) && data.codeHash is string && data.codeHash.size() == 64 &&
+             ('roleVersion' in data) && data.roleVersion is int && data.roleVersion == 2 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidRoom(data) {
+      return data.code is string && data.code.size() >= 4 && data.code.size() <= 24 && data.code.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 40 &&
+             data.hostUserId is string && data.hostUserId.size() >= 1 && data.hostUserId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20 &&
+             data.memberUids[0] is string &&
+             data.memberNames is map && data.memberNames.size() <= 20 &&
+             isValidDateKey(data.todayDateKey) &&
+             data.todayEntries is map && data.todayEntries.size() <= 20 &&
+             (data.status == 'ACTIVE' || data.status == 'FINISHED') &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoomEntry(entry) {
+      return entry is map &&
+             entry.keys().hasAll(['displayName', 'clarityScore', 'moonPhase', 'points', 'capturedAtMs']) &&
+             entry.keys().hasOnly(['displayName', 'clarityScore', 'moonPhase', 'points', 'capturedAtMs']) &&
+             entry.displayName is string && entry.displayName.size() >= 1 && entry.displayName.size() <= 60 &&
+             entry.clarityScore is int && entry.clarityScore >= 1 && entry.clarityScore <= 100 &&
+             entry.moonPhase is string && entry.moonPhase.size() >= 1 && entry.moonPhase.size() <= 40 &&
+             entry.points is int && entry.points >= 1 && entry.points <= 500 &&
+             entry.capturedAtMs is int && entry.capturedAtMs > 0;
+    }
+
+    // --- COLLECTION: VERIFIED ADMINS (CODE ONLY; roleVersion 2 revokes all prior grants) ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().roleVersion == 2 &&
+                       incoming().codeHash == validAdminCodeHash() &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'codeHash', 'roleVersion', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'codeHash', 'roleVersion', 'createdAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       (!('roleVersion' in existing()) || existing().roleVersion != 2) &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().roleVersion == 2 &&
+                       incoming().codeHash == validAdminCodeHash() &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'codeHash', 'roleVersion', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'codeHash', 'roleVersion', 'createdAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // --- COLLECTION: PUBLIC-SAFE USER PROFILES ---
+    match /user_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (userId == request.auth.uid || existing().visibility == 'PUBLIC');
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      function isShopCostValid(added, paid) {
+        let legacy = {
+          'backdrop_nebula': 15,
+          'backdrop_aurora': 25,
+          'backdrop_galaxy': 30,
+          'backdrop_eclipse': 35,
+          'backdrop_golden': 40,
+          'theme_aurora': 20,
+          'theme_supernova': 30,
+          'avatar_telescope_pro': 15,
+          'avatar_comet': 20
+        };
+        let tiers = {
+          'theme_r1': 15, 'theme_r2': 25, 'theme_r3': 40,
+          'frame_r1': 15, 'frame_r2': 30, 'frame_r3': 50,
+          'avatar_r1': 15, 'avatar_r2': 30, 'avatar_r3': 45
+        };
+        return added is string &&
+               paid > 0 &&
+               (
+                 (added in legacy && legacy[added] == paid) ||
+                 (added.matches('^(theme|frame|avatar)_r[123]_[a-z0-9_]{1,24}$') &&
+                  tiers[added.split('_')[0] + '_' + added.split('_')[1]] == paid)
+               );
+      }
+
+      function isValidShopPurchase(oldLunar, newLunar, oldShop, newShop) {
+        return newShop is list &&
+               oldShop is list &&
+               newShop.size() == oldShop.size() + 1 &&
+               newShop.size() <= 200 &&
+               newShop.hasAll(oldShop) &&
+               !(newShop[oldShop.size()] in oldShop) &&
+               isShopCostValid(newShop[oldShop.size()], oldLunar - newLunar);
+      }
+
+      function isValidPublicCosmetics(d, ownedShop) {
+        return (d.get('appBackdrop', 'midnight') in [null, 'midnight'] || (('backdrop_' + d.appBackdrop) in ownedShop)) &&
+               (d.get('cardTheme', 'gold') in [null, 'gold', 'cyan', 'emerald', 'violet', 'crimson', 'eclipse'] ||
+                d.cardTheme.matches('^admin_[a-z0-9_]{1,24}$') ||
+                (('theme_' + d.cardTheme) in ownedShop)) &&
+               (d.get('cardFrame', 'none') in [null, 'none', 'lunar_thin'] ||
+                d.cardFrame.matches('^admin_[a-z0-9_]{1,24}$') ||
+                (('frame_' + d.cardFrame) in ownedShop)) &&
+               (d.get('avatarIcon', null) == null ||
+                d.avatarIcon.matches('^admin_[a-z0-9_]{1,24}$') ||
+                (!(d.avatarIcon in ['telescope_pro', 'comet']) && !d.avatarIcon.matches('^r[123]_[a-z0-9_]{1,24}$')) ||
+                (('avatar_' + d.avatarIcon) in ownedShop));
+      }
+
+      function usesAdminPrivilege(d) {
+        return (d.get('cardTheme', 'gold') is string && d.get('cardTheme', 'gold').matches('^admin_.*')) ||
+               (d.get('cardFrame', 'none') is string && d.get('cardFrame', 'none').matches('^admin_.*')) ||
+               (d.get('avatarIcon', '') is string && d.get('avatarIcon', '').matches('^admin_.*')) ||
+               ('admin_guardian' in d.unlockedTrophies && !('admin_guardian' in existing().get('unlockedTrophies', [])));
+      }
+
+      function isValidProfileUpdateFields(d) {
+        return d.visibility == 'PUBLIC' &&
+               d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 60 &&
+               d.totalCaptures is int && d.totalCaptures >= 0 && d.totalCaptures <= 100000 &&
+               d.allTimePoints is int && d.allTimePoints >= 0 && d.allTimePoints <= 100000000 &&
+               (!('lunarPoints' in d) || d.lunarPoints == null || (d.lunarPoints is int && d.lunarPoints >= 0 && d.lunarPoints <= 10000000)) &&
+               (!('profileEditCount' in d) || d.profileEditCount == null || (d.profileEditCount is int && d.profileEditCount >= 0)) &&
+               d.unlockedTrophies is list && d.unlockedTrophies.size() <= 205 &&
+               (!('unlockedShopItems' in d) || d.unlockedShopItems == null || (d.unlockedShopItems is list && d.unlockedShopItems.size() <= 200)) &&
+               (!('cardTheme' in d) || d.cardTheme == null || (d.cardTheme is string && d.cardTheme.matches('^[a-z0-9_]{1,32}$'))) &&
+               (!('cardFrame' in d) || d.cardFrame == null || (d.cardFrame is string && d.cardFrame.matches('^[a-z0-9_]{1,32}$'))) &&
+               (!('appBackdrop' in d) || d.appBackdrop == null || (d.appBackdrop is string && d.appBackdrop in ['midnight', 'nebula', 'aurora', 'galaxy', 'eclipse', 'golden'])) &&
+               (!('avatarIcon' in d) || d.avatarIcon == null || (d.avatarIcon is string && d.avatarIcon.size() <= 32)) &&
+               (!('avatarPhotoBase64' in d) || d.avatarPhotoBase64 == null || (d.avatarPhotoBase64 is string && d.avatarPhotoBase64.size() <= 120000)) &&
+               (!('cardBio' in d) || d.cardBio == null || (d.cardBio is string && d.cardBio.size() <= 100)) &&
+               (!('favoriteTrackTitle' in d) || d.favoriteTrackTitle == null || (d.favoriteTrackTitle is string && d.favoriteTrackTitle.size() <= 120)) &&
+               (!('countryCode' in d) || d.countryCode == null || (d.countryCode is string && (d.countryCode.size() == 0 || d.countryCode.matches('^[A-Za-z]{2}$')))) &&
+               (!('banStatus' in d) || d.banStatus == null || d.banStatus in ['NONE', 'TEMP', 'PERM']) &&
+               (!('bannedUntilMs' in d) || d.bannedUntilMs == null || (d.bannedUntilMs is int && d.bannedUntilMs >= 0)) &&
+               (!('banReason' in d) || d.banReason == null || (d.banReason is string && d.banReason.size() <= 240)) &&
+               d.updatedAt is timestamp && d.updatedAt <= request.time;
+      }
+
+      function ownerAllowedKeys() {
+        return [
+          'visibility', 'displayName', 'firstName',
+          'photoUrl', 'avatarIcon', 'avatarPhotoBase64',
+          'totalCaptures', 'firstPlaces', 'currentStreak', 'bestStreak', 'bestRank',
+          'allTimePoints', 'lunarPoints', 'profileEditCount',
+          'cardTheme', 'cardFrame', 'cardBio', 'featuredTrophyId',
+          'favoriteTrackTitle', 'favoriteTrackArtist', 'favoriteTrackUrl', 'favoriteTrackPreviewUrl',
+          'appBackdrop', 'unlockedShopItems', 'countryCode',
+          'lastCaptureDateKey', 'lastCaptureAt',
+          'unlockedTrophies',
+          'spotifyLinked', 'spotifyDisplayName', 'spotifyCurrentTrack',
+          'spotifyCurrentArtist', 'spotifyCurrentTrackId', 'spotifyCurrentTrackUrl',
+          'spotifyCurrentPreviewUrl', 'spotifyUpdatedAtMs',
+          'spotifyBonusClaimed',
+          'updatedAt'
+        ];
+      }
+
+      function isAdminProfileUpdate(d) {
+        return d.diff(existing()).affectedKeys().hasOnly([
+                 'totalCaptures', 'firstPlaces', 'currentStreak', 'bestStreak',
+                 'bestRank', 'allTimePoints', 'lunarPoints', 'lastCaptureDateKey', 'lastCaptureAt',
+                 'unlockedTrophies', 'unlockedShopItems',
+                 'banStatus', 'bannedUntilMs', 'banReason', 'updatedAt'
+               ]) &&
+               isAdmin();
+      }
+
+      function isValidOwnerUpdate(d) {
+        let oldLunar = existing().get('lunarPoints', 0);
+        let newLunar = d.get('lunarPoints', 0);
+        let oldShop = existing().get('unlockedShopItems', []);
+        let newShop = d.get('unlockedShopItems', []);
+        let oldCaps = existing().totalCaptures;
+        let newCaps = d.totalCaptures;
+        return d.get('profileEditCount', 0) >= existing().get('profileEditCount', 0) &&
+               (!(existing().get('spotifyBonusClaimed', false) == true) || d.get('spotifyBonusClaimed', false) == true) &&
+               isValidPublicCosmetics(d, newShop is list ? newShop : []) &&
+               (!usesAdminPrivilege(d) || isAdmin()) &&
+               (
+                 (!(existing().get('spotifyBonusClaimed', false) == true) && d.get('spotifyBonusClaimed', false) == true) ? (
+                   d.get('spotifyLinked', false) == true && newShop == oldShop && newCaps == oldCaps && newLunar == oldLunar + 10
+                 ) : (
+                   newShop != oldShop ? (
+                     newCaps == oldCaps && isValidShopPurchase(oldLunar, newLunar, oldShop, newShop)
+                   ) : (
+                     newCaps == oldCaps ? (newLunar == oldLunar) : (newCaps == oldCaps + 1 && newLunar >= oldLunar && newLunar <= oldLunar + 3)
+                   )
+                 )
+               );
+      }
+
+      // Users cannot forge banStatus fields, starting lunarPoints, edit count, shop items, admin cosmetics/trophy, or Spotify bonus at creation
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       !('admin_guardian' in incoming().unlockedTrophies) &&
+                       (!('lunarPoints' in incoming()) || incoming().lunarPoints == 0) &&
+                       (!('profileEditCount' in incoming()) || incoming().profileEditCount == 0) &&
+                       (!('spotifyBonusClaimed' in incoming()) || incoming().spotifyBonusClaimed == false) &&
+                       (!('spotifyLinked' in incoming()) || incoming().spotifyLinked == false) &&
+                       (!('unlockedShopItems' in incoming()) || incoming().unlockedShopItems.size() == 0) &&
+                       (!('appBackdrop' in incoming()) || incoming().appBackdrop == null || incoming().appBackdrop == 'midnight') &&
+                       (!('cardTheme' in incoming()) || incoming().cardTheme == null || incoming().cardTheme in ['gold', 'cyan', 'emerald', 'violet', 'crimson', 'eclipse']) &&
+                       (!('cardFrame' in incoming()) || incoming().cardFrame == null || incoming().cardFrame in ['none', 'lunar_thin']) &&
+                       (!('avatarIcon' in incoming()) || incoming().avatarIcon == null || (!(incoming().avatarIcon in ['telescope_pro', 'comet']) && !(incoming().avatarIcon.matches('^(r[123]|admin)_[a-z0-9_]{1,24}$')))) &&
+                       incoming().keys().hasAll([
+                         'userId', 'visibility', 'displayName', 'totalCaptures',
+                         'firstPlaces', 'currentStreak', 'bestStreak', 'bestRank',
+                         'allTimePoints', 'unlockedTrophies', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'visibility', 'displayName', 'firstName',
+                         'photoUrl', 'avatarIcon', 'avatarPhotoBase64',
+                         'totalCaptures', 'firstPlaces', 'currentStreak', 'bestStreak', 'bestRank',
+                         'allTimePoints', 'lunarPoints', 'profileEditCount',
+                         'cardTheme', 'cardFrame', 'cardBio', 'featuredTrophyId',
+                         'favoriteTrackTitle', 'favoriteTrackArtist', 'favoriteTrackUrl', 'favoriteTrackPreviewUrl',
+                         'appBackdrop', 'unlockedShopItems', 'countryCode',
+                         'lastCaptureDateKey', 'lastCaptureAt',
+                         'unlockedTrophies',
+                         'spotifyLinked', 'spotifyDisplayName', 'spotifyCurrentTrack',
+                         'spotifyCurrentArtist', 'spotifyCurrentTrackId', 'spotifyCurrentTrackUrl',
+                         'spotifyCurrentPreviewUrl', 'spotifyUpdatedAtMs',
+                         'spotifyBonusClaimed',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                       isValidProfileUpdateFields(incoming()) &&
+                       (
+                         isAdminProfileUpdate(incoming()) ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(ownerAllowedKeys()) &&
+                           isValidOwnerUpdate(incoming())
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- COLLECTION: PRIVATE USER SETTINGS ---
+    match /users/{userId}/private/{docId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(docId) &&
+                       request.auth.uid == userId &&
+                       isValidUserSettings(incoming()) &&
+                       incoming().keys().hasAll(['notificationsEnabled', 'reminderHour', 'reminderMinute', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['notificationsEnabled', 'reminderHour', 'reminderMinute', 'reminderTimes', 'languageCode', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidId(docId) &&
+                       request.auth.uid == userId &&
+                       isValidUserSettings(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['notificationsEnabled', 'reminderHour', 'reminderMinute', 'reminderTimes', 'languageCode', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+    }
+
+    // --- COLLECTION: MOON CAPTURES (IMMUTABLE ONCE VERIFIED OR ADMIN-APPROVED) ---
+    match /moon_captures/{captureId} {
+      allow get: if isSignedIn() && isValidId(captureId) &&
+                    (existing().userId == request.auth.uid || existing().visibility == 'PUBLIC');
+      allow list: if isSignedIn() &&
+                     (resource.data.visibility == 'PUBLIC' || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(captureId) &&
+                       isValidMoonCapture(incoming()) &&
+                       captureId == incoming().dateKey + '_' + incoming().userId &&
+                       ((incoming().userId == request.auth.uid && isNotBanned()) || isAdmin()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'visibility', 'displayName', 'dateKey', 'monthKey',
+                         'yearKey', 'moonPhase', 'clarityScore', 'aiComment', 'points',
+                         'rankBonusApplied', 'captureHour', 'capturedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'visibility', 'displayName', 'photoUrl', 'avatarIcon', 'dateKey', 'monthKey',
+                         'yearKey', 'moonPhase', 'clarityScore', 'aiComment', 'points',
+                         'rankBonusApplied', 'captureHour', 'roomCode', 'countryCode', 'capturedAt'
+                       ]);
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(captureId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- COLLECTION: CAPTURE PHOTOS (ADMIN MODERATION + OWNER ONLY) ---
+    match /capture_photos/{captureId} {
+      allow get: if isSignedIn() && isValidId(captureId) &&
+                    (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(captureId) &&
+                       isValidCapturePhoto(incoming()) &&
+                       incoming().captureId == captureId &&
+                       ((incoming().userId == request.auth.uid && isNotBanned()) || isAdmin()) &&
+                       incoming().keys().hasAll([
+                         'captureId', 'userId', 'displayName', 'dateKey',
+                         'moonPhase', 'clarityScore', 'photoBase64', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'captureId', 'userId', 'displayName', 'dateKey',
+                         'moonPhase', 'clarityScore', 'photoBase64', 'createdAt'
+                       ]);
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(captureId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- COLLECTION: COMMUNITY EVENTS (ADMIN-MANAGED, PUBLIC TO SIGNED-IN PLAYERS) ---
+    match /game_events/{eventId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+                       isValidId(eventId) &&
+                       isValidGameEvent(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'title', 'description', 'bonusPoints', 'status',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'description', 'bonusPoints', 'status',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isAdmin() &&
+                       isValidId(eventId) &&
+                       isValidGameEvent(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'description', 'bonusPoints', 'status', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // --- COLLECTION: MOON REPORTS / APPEALS ---
+    match /moon_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidMoonReport(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       isNotBanned() &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'dateKey', 'aiComment',
+                         'aiConfidence', 'photoBase64', 'penaltyPoints', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'dateKey', 'aiComment',
+                         'aiConfidence', 'userNote', 'photoBase64', 'penaltyPoints',
+                         'status', 'adminNote', 'createdAt', 'updatedAt'
+                       ]);
+
+      // Terminal state locked: only admin can transition from PENDING -> APPROVED/REJECTED
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidMoonReport(incoming()) &&
+                       existing().status == 'PENDING' &&
+                       (incoming().status == 'APPROVED' || incoming().status == 'REJECTED') &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().photoBase64 == existing().photoBase64 &&
+                       incoming().penaltyPoints == existing().penaltyPoints &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reportId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- COLLECTION: MULTIPLAYER ROOMS ---
+    match /rooms/{roomId} {
+      function isJoinAction() {
+        return isNotBanned() &&
+               !(request.auth.uid in existing().memberUids) &&
+               (request.auth.uid in incoming().memberUids) &&
+               incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+               incoming().memberUids.hasAll(existing().memberUids) &&
+               incoming().memberNames.diff(existing().memberNames).affectedKeys().hasOnly([request.auth.uid]) &&
+               incoming().memberNames[request.auth.uid] is string &&
+               incoming().memberNames[request.auth.uid].size() >= 1 &&
+               incoming().memberNames[request.auth.uid].size() <= 60 &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt']);
+      }
+
+      function isLeaveAction() {
+        return (request.auth.uid in existing().memberUids) &&
+               !(request.auth.uid in incoming().memberUids) &&
+               existing().hostUserId != request.auth.uid &&
+               incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+               existing().memberUids.hasAll(incoming().memberUids) &&
+               incoming().memberNames.diff(existing().memberNames).affectedKeys().hasOnly([request.auth.uid]) &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt']);
+      }
+
+      function isSubmitEntryAction() {
+        return isNotBanned() &&
+               (request.auth.uid in existing().memberUids) &&
+               (request.auth.uid in incoming().todayEntries) &&
+               isValidRoomEntry(incoming().todayEntries[request.auth.uid]) &&
+               (
+                 (incoming().todayDateKey == existing().todayDateKey &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['todayEntries', 'updatedAt']) &&
+                  incoming().todayEntries.diff(existing().todayEntries).affectedKeys().hasOnly([request.auth.uid]))
+                 ||
+                 (incoming().todayDateKey > existing().todayDateKey &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['todayDateKey', 'todayEntries', 'updatedAt']) &&
+                  incoming().todayEntries.keys().hasOnly([request.auth.uid]))
+               );
+      }
+
+      function isHostUpdateAction() {
+        return existing().hostUserId == request.auth.uid &&
+               incoming().diff(existing()).affectedKeys().hasOnly(['name', 'status', 'updatedAt']);
+      }
+
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isNotBanned() &&
+                       isValidRoom(incoming()) &&
+                       incoming().code == roomId &&
+                       incoming().hostUserId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().todayEntries.size() == 0 &&
+                       incoming().keys().hasAll([
+                         'code', 'name', 'hostUserId', 'hostName', 'memberUids',
+                         'memberNames', 'todayDateKey', 'todayEntries', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'code', 'name', 'hostUserId', 'hostName', 'memberUids',
+                         'memberNames', 'todayDateKey', 'todayEntries', 'status',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidRoom(incoming()) &&
+                       existing().status == 'ACTIVE' &&
+                       incoming().code == existing().code &&
+                       incoming().hostUserId == existing().hostUserId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isJoinAction() || isLeaveAction() || isSubmitEntryAction() || isHostUpdateAction());
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUserId == request.auth.uid || isAdmin());
+    }
+  }
+}

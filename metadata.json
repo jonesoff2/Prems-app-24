@@ -1,0 +1,6 @@
+{
+  "name": "Prems",
+  "description": "Sois le premier à photographier la Lune chaque jour, grimpe au classement mondial et collectionne les trophées.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe player profile, aggregate lunar race statistics, and optional moderation ban status (contains no PII such as email).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Controls leaderboard visibility." },
+        "displayName": { "type": "string", "description": "Public player name (1-60 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional public avatar URL." },
+        "totalCaptures": { "type": "integer", "description": "Total validated moon photos." },
+        "firstPlaces": { "type": "integer", "description": "Number of #1 Prems daily wins." },
+        "currentStreak": { "type": "integer", "description": "Current consecutive day streak." },
+        "bestStreak": { "type": "integer", "description": "Best consecutive day streak." },
+        "bestRank": { "type": "integer", "description": "Best daily global rank achieved (0 if none)." },
+        "allTimePoints": { "type": "integer", "description": "Cumulative global points (min 0)." },
+        "lastCaptureDateKey": { "type": "string", "description": "ISO date YYYY-MM-DD in UTC+1 of the latest capture." },
+        "lastCaptureAt": { "type": "string", "format": "date-time", "description": "Server timestamp of the latest capture." },
+        "unlockedTrophies": { "type": "array", "description": "Bounded list of unlocked trophy IDs (max 205: 200 regular + admin bonus)." },
+        "lunarPoints": { "type": "integer", "description": "Spendable lunar points (+1 per valid photo, +2 every 5-day streak, -60 per name change after first free change)." },
+        "avatarIcon": { "type": "string", "description": "Optional chosen preset profile icon key (free or Shop unlocked)." },
+        "avatarPhotoBase64": { "type": "string", "description": "Optional compressed custom profile photo Base64 JPEG (free to change anytime)." },
+        "profileEditCount": { "type": "integer", "description": "Number of completed display name changes (0 means first name change is free)." },
+        "cardTheme": { "type": "string", "description": "Player card theme preset key (free starter or Shop unlocked)." },
+        "cardFrame": { "type": "string", "description": "Player card glowing frame/border preset key (free starter or Shop unlocked)." },
+        "cardBio": { "type": "string", "description": "Short player card bio/motto (max 100 chars, free to change anytime)." },
+        "featuredTrophyId": { "type": "string", "description": "Unlocked trophy ID showcased on the player's card (free to change anytime)." },
+        "favoriteTrackTitle": { "type": "string", "description": "Player's favorite music track title shown on profile card (max 120 chars, free anytime)." },
+        "favoriteTrackArtist": { "type": "string", "description": "Player's favorite music track artist name (max 120 chars, free anytime)." },
+        "favoriteTrackUrl": { "type": "string", "description": "Optional Spotify track URL for the player's favorite track (max 300 chars)." },
+        "favoriteTrackPreviewUrl": { "type": "string", "description": "Optional 30s audio preview URL for the player's favorite track (max 500 chars)." },
+        "appBackdrop": { "type": "string", "enum": ["midnight", "nebula", "aurora", "galaxy", "eclipse", "golden"], "description": "Equipped app and profile backdrop preset." },
+        "unlockedShopItems": { "type": "array", "description": "List of cosmetic shop item IDs purchased by the player (max 200)." },
+        "countryCode": { "type": "string", "description": "Optional 2-letter uppercase ISO country code for the live country heatmap." },
+        "banStatus": { "type": "string", "enum": ["NONE", "TEMP", "PERM"], "description": "Moderation ban state managed exclusively by admins." },
+        "bannedUntilMs": { "type": "integer", "description": "Epoch milliseconds when a temporary ban expires (0 if none)." },
+        "banReason": { "type": "string", "description": "Optional moderation reason." },
+        "spotifyLinked": { "type": "boolean", "description": "Whether the player linked their Spotify account." },
+        "spotifyDisplayName": { "type": "string", "description": "Public Spotify display name when linked." },
+        "spotifyCurrentTrack": { "type": "string", "description": "Current playing track title from Spotify." },
+        "spotifyCurrentArtist": { "type": "string", "description": "Current playing artist name(s) from Spotify." },
+        "spotifyCurrentTrackId": { "type": "string", "description": "Current playing Spotify track ID." },
+        "spotifyCurrentTrackUrl": { "type": "string", "description": "Public Spotify track URL (https://open.spotify.com/...)." },
+        "spotifyCurrentPreviewUrl": { "type": "string", "description": "Optional 30s audio preview URL for the active track." },
+        "spotifyUpdatedAtMs": { "type": "integer", "description": "Epoch ms of latest Spotify playback sync." },
+        "spotifyBonusClaimed": { "type": "boolean", "description": "True once the one-time +10 lunar points Spotify link bonus has been granted." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": [
+        "userId",
+        "visibility",
+        "displayName",
+        "totalCaptures",
+        "firstPlaces",
+        "currentStreak",
+        "bestStreak",
+        "bestRank",
+        "allTimePoints",
+        "unlockedTrophies",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Private notification and language preferences owned strictly by the user.",
+      "type": "object",
+      "properties": {
+        "notificationsEnabled": { "type": "boolean", "description": "Whether daily moon reminders are enabled." },
+        "reminderHour": { "type": "integer", "description": "Reminder hour (0-23)." },
+        "reminderMinute": { "type": "integer", "description": "Reminder minute (0-59)." },
+        "languageCode": { "type": "string", "enum": ["fr", "en", "fi"], "description": "App language code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": [
+        "notificationsEnabled",
+        "reminderHour",
+        "reminderMinute",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MoonCapture": {
+      "title": "MoonCapture",
+      "description": "Immutable verified or admin-approved daily moon photograph entry for global leaderboards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Visibility enum for leaderboard queries." },
+        "displayName": { "type": "string", "description": "Player display name at capture time." },
+        "photoUrl": { "type": "string", "description": "Optional public avatar URL." },
+        "avatarIcon": { "type": "string", "description": "Optional chosen profile icon key at capture time." },
+        "dateKey": { "type": "string", "description": "Race day YYYY-MM-DD in UTC+1." },
+        "monthKey": { "type": "string", "description": "Race month YYYY-MM in UTC+1." },
+        "yearKey": { "type": "string", "description": "Race year YYYY in UTC+1." },
+        "moonPhase": { "type": "string", "description": "Detected lunar phase." },
+        "clarityScore": { "type": "integer", "description": "Photo clarity score (1-100)." },
+        "aiComment": { "type": "string", "description": "Short analysis feedback." },
+        "points": { "type": "integer", "description": "Points awarded for this capture (1-500)." },
+        "rankBonusApplied": { "type": "boolean", "description": "Whether a podium speed bonus was applied." },
+        "captureHour": { "type": "integer", "description": "UTC+1 hour (0-23) when captured." },
+        "roomCode": { "type": "string", "description": "Optional active multiplayer room code." },
+        "countryCode": { "type": "string", "description": "Optional 2-letter uppercase ISO country code (country-only heatmap, no precise coordinates)." },
+        "capturedAt": { "type": "string", "format": "date-time", "description": "Authoritative server timestamp." }
+      },
+      "required": [
+        "userId",
+        "visibility",
+        "displayName",
+        "dateKey",
+        "monthKey",
+        "yearKey",
+        "moonPhase",
+        "clarityScore",
+        "aiComment",
+        "points",
+        "rankBonusApplied",
+        "captureHour",
+        "capturedAt"
+      ]
+    },
+    "CapturePhoto": {
+      "title": "CapturePhoto",
+      "description": "Compressed thumbnail of a validated Moon capture stored exclusively for admin moderation and owner inspection.",
+      "type": "object",
+      "properties": {
+        "captureId": { "type": "string", "description": "Matching moon_captures document ID." },
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "dateKey": { "type": "string", "description": "UTC+1 race day YYYY-MM-DD." },
+        "moonPhase": { "type": "string", "description": "Detected lunar phase." },
+        "clarityScore": { "type": "integer", "description": "Clarity score (1-100)." },
+        "photoBase64": { "type": "string", "description": "Compressed JPEG thumbnail Base64." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." }
+      },
+      "required": ["captureId", "userId", "displayName", "dateKey", "moonPhase", "clarityScore", "photoBase64", "createdAt"]
+    },
+    "GameEvent": {
+      "title": "GameEvent",
+      "description": "Special community event organized by admins and shown to all players.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Event title (2-80 chars)." },
+        "description": { "type": "string", "description": "Event rules or details (1-300 chars)." },
+        "bonusPoints": { "type": "integer", "description": "Optional bonus points indicator (0-25)." },
+        "status": { "type": "string", "enum": ["ACTIVE", "ENDED"], "description": "Event lifecycle state." },
+        "createdBy": { "type": "string", "description": "Admin UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["title", "description", "bonusPoints", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MoonReport": {
+      "title": "MoonReport",
+      "description": "Disputed rejected moon photo appeal reviewed by an admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Reporter Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Reporter display name." },
+        "dateKey": { "type": "string", "description": "UTC+1 race day YYYY-MM-DD." },
+        "aiComment": { "type": "string", "description": "Analysis rejection explanation." },
+        "aiConfidence": { "type": "integer", "description": "Analysis confidence percentage (0-100)." },
+        "userNote": { "type": "string", "description": "Optional player explanation." },
+        "photoBase64": { "type": "string", "description": "Compressed JPEG thumbnail Base64 for admin inspection." },
+        "penaltyPoints": { "type": "integer", "description": "Points deducted upon rejection (0-10)." },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"], "description": "Appeal review status." },
+        "adminNote": { "type": "string", "description": "Optional admin review note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "dateKey",
+        "aiComment",
+        "aiConfidence",
+        "photoBase64",
+        "penaltyPoints",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized admin record unlocked strictly via valid SHA-256 admin code hash (roleVersion 2 revokes prior grants).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Admin Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Admin display name." },
+        "codeHash": { "type": "string", "description": "SHA-256 digest of admin access code." },
+        "roleVersion": { "type": "integer", "description": "Current admin role epoch (2); older records are revoked." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." }
+      },
+      "required": ["userId", "displayName", "codeHash", "roleVersion", "createdAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Multiplayer lunar race room where friends compete to be first each UTC+1 day.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Short uppercase room code matching doc ID." },
+        "name": { "type": "string", "description": "Room display name (2-40 chars)." },
+        "hostUserId": { "type": "string", "description": "UID of the room creator." },
+        "hostName": { "type": "string", "description": "Display name of the host." },
+        "memberUids": { "type": "array", "description": "Bounded list of member UIDs (1-20)." },
+        "memberNames": { "type": "object", "description": "Map of UID to display name (max 20)." },
+        "todayDateKey": { "type": "string", "description": "Active UTC+1 race day YYYY-MM-DD." },
+        "todayEntries": { "type": "object", "description": "Map of UID to today's verified moon capture summary." },
+        "status": { "type": "string", "enum": ["ACTIVE", "FINISHED"], "description": "Room lifecycle state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": [
+        "code",
+        "name",
+        "hostUserId",
+        "hostName",
+        "memberUids",
+        "memberNames",
+        "todayDateKey",
+        "todayEntries",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public-safe player profiles, all-time global leaderboard stats, and admin-managed ban fields."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Strictly private user notification and language preferences."
+    },
+    "/moon_captures/{captureId}": {
+      "schema": { "$ref": "#/entities/MoonCapture" },
+      "description": "Daily verified or admin-approved moon captures (doc ID: YYYY-MM-DD_uid) in UTC+1."
+    },
+    "/capture_photos/{captureId}": {
+      "schema": { "$ref": "#/entities/CapturePhoto" },
+      "description": "Compressed thumbnails of player-posted moon photos accessible only to owner and admins."
+    },
+    "/game_events/{eventId}": {
+      "schema": { "$ref": "#/entities/GameEvent" },
+      "description": "Admin-organized community events visible to all signed-in players."
+    },
+    "/moon_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MoonReport" },
+      "description": "User appeals for rejected moon photos reviewed by admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Verified admin records."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Private multiplayer rooms (doc ID: room code) with bounded member list and daily entries map."
+    }
+  }
+}
