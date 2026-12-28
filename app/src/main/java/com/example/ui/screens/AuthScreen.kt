@@ -79,6 +79,7 @@ import com.example.data.PendingSignupProfile
 import com.example.data.PremsCatalog
 import com.example.notifications.DailyReminderScheduler
 import com.example.ui.components.AvatarCatalog
+import com.example.ui.components.AvatarCropDialog
 import com.example.ui.components.PlayerAvatar
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
@@ -250,6 +251,7 @@ fun AuthScreen(
     var pseudo by remember { mutableStateOf("") }
     var selectedAvatar by remember { mutableStateOf("moon") }
     var customAvatarB64 by remember { mutableStateOf<String?>(null) }
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -280,14 +282,8 @@ fun AuthScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val encoded = decodeAndCompressAvatar(context, uri)
-            if (encoded != null) {
-                customAvatarB64 = encoded
-                errorMessage = null
-            } else {
-                errorMessage = copy.photoError
-                Toast.makeText(context, copy.photoError, Toast.LENGTH_SHORT).show()
-            }
+            pendingCropUri = uri
+            errorMessage = null
         }
     }
 
@@ -497,6 +493,22 @@ fun AuthScreen(
                 }
             }
         }
+    }
+
+    pendingCropUri?.let { uri ->
+        AvatarCropDialog(
+            imageUri = uri,
+            onDismiss = { pendingCropUri = null },
+            onCropped = { encoded ->
+                customAvatarB64 = encoded
+                errorMessage = null
+                pendingCropUri = null
+            },
+            onError = {
+                errorMessage = copy.photoError
+                Toast.makeText(context, copy.photoError, Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 }
 

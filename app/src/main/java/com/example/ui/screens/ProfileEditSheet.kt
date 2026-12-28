@@ -91,6 +91,7 @@ import com.example.data.UserProfile
 import com.example.spotify.MusicSearchResult
 import com.example.spotify.SpotifyService
 import com.example.ui.components.AvatarCatalog
+import com.example.ui.components.AvatarCropDialog
 import com.example.ui.components.AvatarIconSpec
 import com.example.ui.components.PlayerAvatar
 import com.example.ui.components.PublicAvatarCatalog
@@ -177,6 +178,7 @@ fun ProfileEditSheet(
     var customPhotoB64 by remember(profile.userId, profile.avatarPhotoBase64) {
         mutableStateOf(initialPhoto)
     }
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     val initialTheme = remember(profile.userId, profile.cardTheme, ownedShopItems) {
         profile.resolvedCardThemeSpec().key
     }
@@ -296,14 +298,8 @@ fun ProfileEditSheet(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val encoded = decodeAndCompressAvatar(context, uri)
-            if (encoded != null) {
-                customPhotoB64 = encoded
-                errorMsg = null
-            } else {
-                errorMsg = s.profilePhotoImportError
-                Toast.makeText(context, s.profilePhotoImportError, Toast.LENGTH_SHORT).show()
-            }
+            pendingCropUri = uri
+            errorMsg = null
         }
     }
 
@@ -1229,6 +1225,22 @@ fun ProfileEditSheet(
                 }
             }
         }
+    }
+
+    pendingCropUri?.let { uri ->
+        AvatarCropDialog(
+            imageUri = uri,
+            onDismiss = { pendingCropUri = null },
+            onCropped = { encoded ->
+                customPhotoB64 = encoded
+                errorMsg = null
+                pendingCropUri = null
+            },
+            onError = {
+                errorMsg = s.profilePhotoImportError
+                Toast.makeText(context, s.profilePhotoImportError, Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 }
 
