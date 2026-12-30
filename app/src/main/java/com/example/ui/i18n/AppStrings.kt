@@ -136,6 +136,25 @@ interface AppStrings {
     val lbSearchResultsHeader: (Int) -> String
     val lbSearchNoResult: String
     val lbSearchTapForCard: String
+    val lbUnrankedEmptyTitle: String
+    val lbUnrankedEmptySub: String
+    val lbArchiveLiveBadge: String
+    val lbArchiveClosedBadge: String
+    val lbArchivePickerTitleMonth: String
+    val lbArchivePickerTitleYear: String
+    val lbArchiveMonthlyRecapTitle: String
+    val lbArchiveYearlyRecapTitle: String
+    val lbArchiveHallOfFameTitle: String
+    val lbArchiveNoWinner: String
+    val lbArchiveNoPastMonths: String
+    val lbArchiveNoPastYears: String
+    val lbArchiveBackToCurrentMonth: String
+    val lbArchiveBackToCurrentYear: String
+    val lbArchivePrevCd: String
+    val lbArchiveNextCd: String
+    val lbArchiveChoosePeriodCd: String
+    val lbArchiveWinnerStats: (Long, Int, Int) -> String
+    val lbArchiveViewRanking: String
     val playerCardBadge: String
     val playerCardFeaturedTrophy: String
     val playerCardNoTrophy: String
@@ -507,6 +526,25 @@ object FrenchStrings : AppStrings {
     override val lbSearchResultsHeader: (Int) -> String = { n -> "$n joueur${if (n > 1) "s" else ""} trouvé${if (n > 1) "s" else ""}" }
     override val lbSearchNoResult = "Aucun joueur trouvé avec ce pseudo."
     override val lbSearchTapForCard = "Voir sa carte complète"
+    override val lbUnrankedEmptyTitle = "Aucun classement pour le moment"
+    override val lbUnrankedEmptySub = "Aucun joueur n'a encore de points sur cette période. Capturez la Lune pour ouvrir le classement !"
+    override val lbArchiveLiveBadge = "EN COURS"
+    override val lbArchiveClosedBadge = "CLÔTURÉ"
+    override val lbArchivePickerTitleMonth = "Choisir un mois"
+    override val lbArchivePickerTitleYear = "Choisir une année"
+    override val lbArchiveMonthlyRecapTitle = "Récap des mois précédents"
+    override val lbArchiveYearlyRecapTitle = "Récap des années précédentes"
+    override val lbArchiveHallOfFameTitle = "Palmarès mensuel & annuel"
+    override val lbArchiveNoWinner = "Aucun joueur classé"
+    override val lbArchiveNoPastMonths = "Dès qu'un mois se termine, son classement et son Prems apparaîtront ici automatiquement."
+    override val lbArchiveNoPastYears = "Dès qu'une année se termine, son classement et son Prems apparaîtront ici automatiquement."
+    override val lbArchiveBackToCurrentMonth = "Revenir au mois en cours"
+    override val lbArchiveBackToCurrentYear = "Revenir à l'année en cours"
+    override val lbArchivePrevCd = "Période précédente"
+    override val lbArchiveNextCd = "Période suivante"
+    override val lbArchiveChoosePeriodCd = "Choisir une période"
+    override val lbArchiveWinnerStats: (Long, Int, Int) -> String = { pts, wins, count -> "$pts pts • $wins× Prems • $count lunes" }
+    override val lbArchiveViewRanking = "Voir"
     override val playerCardBadge = "CARTE JOUEUR"
     override val playerCardFeaturedTrophy = "Succès mis en avant"
     override val playerCardNoTrophy = "Aucun succès mis en avant pour l'instant."
@@ -902,6 +940,25 @@ object EnglishStrings : AppStrings {
     override val lbSearchResultsHeader: (Int) -> String = { n -> "$n player${if (n > 1) "s" else ""} found" }
     override val lbSearchNoResult = "No player matched that username."
     override val lbSearchTapForCard = "Tap to view full card"
+    override val lbUnrankedEmptyTitle = "No ranking yet"
+    override val lbUnrankedEmptySub = "No player has scored points in this period yet. Snap the Moon to open the rankings!"
+    override val lbArchiveLiveBadge = "LIVE"
+    override val lbArchiveClosedBadge = "CLOSED"
+    override val lbArchivePickerTitleMonth = "Choose a month"
+    override val lbArchivePickerTitleYear = "Choose a year"
+    override val lbArchiveMonthlyRecapTitle = "Previous months recap"
+    override val lbArchiveYearlyRecapTitle = "Previous years recap"
+    override val lbArchiveHallOfFameTitle = "Monthly & yearly champions"
+    override val lbArchiveNoWinner = "No ranked player"
+    override val lbArchiveNoPastMonths = "Once a month ends, its final ranking and Prems winner will appear here automatically."
+    override val lbArchiveNoPastYears = "Once a year ends, its final ranking and Prems winner will appear here automatically."
+    override val lbArchiveBackToCurrentMonth = "Back to current month"
+    override val lbArchiveBackToCurrentYear = "Back to current year"
+    override val lbArchivePrevCd = "Previous period"
+    override val lbArchiveNextCd = "Next period"
+    override val lbArchiveChoosePeriodCd = "Choose period"
+    override val lbArchiveWinnerStats: (Long, Int, Int) -> String = { pts, wins, count -> "$pts pts • $wins× Prems • $count moons" }
+    override val lbArchiveViewRanking = "View"
     override val playerCardBadge = "PLAYER CARD"
     override val playerCardFeaturedTrophy = "Featured Trophy"
     override val playerCardNoTrophy = "No featured trophy selected yet."
@@ -1297,6 +1354,25 @@ object FinnishStrings : AppStrings {
     override val lbSearchResultsHeader: (Int) -> String = { n -> "$n pelaaja${if (n > 1) "a" else ""} löytyi" }
     override val lbSearchNoResult = "Nimimerkillä ei löytynyt pelaajia."
     override val lbSearchTapForCard = "Näytä koko kortti"
+    override val lbUnrankedEmptyTitle = "Ei vielä sijoituksia"
+    override val lbUnrankedEmptySub = "Kukaan ei ole vielä saanut pisteitä tällä jaksolla. Kuvaa Kuu avataksesi listan!"
+    override val lbArchiveLiveBadge = "KÄYNNISSÄ"
+    override val lbArchiveClosedBadge = "PÄÄTTYNYT"
+    override val lbArchivePickerTitleMonth = "Valitse kuukausi"
+    override val lbArchivePickerTitleYear = "Valitse vuosi"
+    override val lbArchiveMonthlyRecapTitle = "Aiemmat kuukaudet"
+    override val lbArchiveYearlyRecapTitle = "Aiemmat vuodet"
+    override val lbArchiveHallOfFameTitle = "Kuukausi- ja vuosimestarit"
+    override val lbArchiveNoWinner = "Ei sijoittunutta pelaajaa"
+    override val lbArchiveNoPastMonths = "Kuukauden päätyttyä sen tulokset ja Prems-voittaja näkyvät täällä automaattisesti."
+    override val lbArchiveNoPastYears = "Vuoden päätyttyä sen tulokset ja Prems-voittaja näkyvät täällä automaattisesti."
+    override val lbArchiveBackToCurrentMonth = "Palaa kuluvaan kuukauteen"
+    override val lbArchiveBackToCurrentYear = "Palaa kuluvaan vuoteen"
+    override val lbArchivePrevCd = "Edellinen jakso"
+    override val lbArchiveNextCd = "Seuraava jakso"
+    override val lbArchiveChoosePeriodCd = "Valitse jakso"
+    override val lbArchiveWinnerStats: (Long, Int, Int) -> String = { pts, wins, count -> "$pts p • $wins× Prems • $count kuuta" }
+    override val lbArchiveViewRanking = "Katso"
     override val playerCardBadge = "PELAAJAKORTTI"
     override val playerCardFeaturedTrophy = "Esitelty palkinto"
     override val playerCardNoTrophy = "Ei vielä esiteltyä palkintoa."

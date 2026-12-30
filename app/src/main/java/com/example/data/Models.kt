@@ -385,6 +385,14 @@ data class RankedEntry(
     val spotifyTrackInfo: SpotifyTrackInfo? = null
 )
 
+data class PeriodArchiveSummary(
+    val periodKey: String,
+    val isYearly: Boolean,
+    val isCompleted: Boolean,
+    val winner: RankedEntry?,
+    val participantsCount: Int
+)
+
 data class MoonVerificationResult(
     val moonDetected: Boolean,
     val confidence: Int,

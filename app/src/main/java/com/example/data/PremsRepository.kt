@@ -149,6 +149,20 @@ class PremsRepository(
         )
     }
 
+    fun observeAllPublicCaptures(): Flow<List<MoonCapture>> = flow {
+        val uid = requireUserId()
+        val path = "moon_captures"
+        emitAll(
+            db.collection("moon_captures")
+                .whereEqualTo("visibility", "PUBLIC")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(MoonCapture::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
     fun observeUserSettings(userId: String): Flow<UserSettings?> = flow {
         val path = "users/$userId/private/settings"
         emitAll(

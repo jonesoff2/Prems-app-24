@@ -15,6 +15,7 @@ import com.example.data.MoonCapture
 import com.example.data.MoonReport
 import com.example.data.MoonVerificationResult
 import com.example.data.PendingSignupProfile
+import com.example.data.PeriodArchiveSummary
 import com.example.data.PremsCatalog
 import com.example.data.PremsRepository
 import com.example.data.RankedEntry
@@ -90,6 +91,12 @@ class PremsViewModel(
 
     private val _selectedPeriod = MutableStateFlow(LeaderboardPeriod.DAY)
     val selectedPeriod: StateFlow<LeaderboardPeriod> = _selectedPeriod.asStateFlow()
+
+    private val _selectedMonthKey = MutableStateFlow(PremsCatalog.currentMonthKey())
+    val selectedMonthKey: StateFlow<String> = _selectedMonthKey.asStateFlow()
+
+    private val _selectedYearKey = MutableStateFlow(PremsCatalog.currentYearKey())
+    val selectedYearKey: StateFlow<String> = _selectedYearKey.asStateFlow()
 
     private val _isCameraOpen = MutableStateFlow(false)
     val isCameraOpen: StateFlow<Boolean> = _isCameraOpen.asStateFlow()
@@ -187,13 +194,47 @@ class PremsViewModel(
         .observeCapturesForDay(todayDateKey)
         .asUiState("Impossible de charger la course du jour.")
 
-    val monthCaptures: StateFlow<UiState<List<MoonCapture>>> = repository
-        .observeCapturesForMonth(currentMonthKey)
-        .asUiState("Impossible de charger le classement du mois.")
+    val allPublicCaptures: StateFlow<UiState<List<MoonCapture>>> = repository
+        .observeAllPublicCaptures()
+        .asUiState("Impossible de charger l'historique des classements.")
 
-    val yearCaptures: StateFlow<UiState<List<MoonCapture>>> = repository
-        .observeCapturesForYear(currentYearKey)
-        .asUiState("Impossible de charger le classement annuel.")
+    val monthCaptures: StateFlow<UiState<List<MoonCapture>>> = combine(
+        allPublicCaptures,
+        _selectedMonthKey
+    ) { state, monthKey ->
+        when (state) {
+            is UiState.Loading -> UiState.Loading
+            is UiState.Error -> UiState.Error(state.message)
+            is UiState.Success -> UiState.Success(
+                state.data.filter {
+                    it.monthKey == monthKey || (it.monthKey.isBlank() && it.dateKey.startsWith(monthKey))
+                }
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = UiState.Loading
+    )
+
+    val yearCaptures: StateFlow<UiState<List<MoonCapture>>> = combine(
+        allPublicCaptures,
+        _selectedYearKey
+    ) { state, yearKey ->
+        when (state) {
+            is UiState.Loading -> UiState.Loading
+            is UiState.Error -> UiState.Error(state.message)
+            is UiState.Success -> UiState.Success(
+                state.data.filter {
+                    it.yearKey == yearKey || (it.yearKey.isBlank() && it.dateKey.startsWith(yearKey))
+                }
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+        initialValue = UiState.Loading
+    )
 
     val userSettings: StateFlow<UiState<UserSettings?>> = repository
         .observeUserSettings(currentUserId)
@@ -311,6 +352,16 @@ class PremsViewModel(
 
     fun selectPeriod(period: LeaderboardPeriod) {
         _selectedPeriod.value = period
+    }
+
+    fun selectMonth(monthKey: String) {
+        val maxMonth = PremsCatalog.currentMonthKey()
+        _selectedMonthKey.value = if (monthKey > maxMonth) maxMonth else monthKey
+    }
+
+    fun selectYear(yearKey: String) {
+        val maxYear = PremsCatalog.currentYearKey()
+        _selectedYearKey.value = if (yearKey > maxYear) maxYear else yearKey
     }
 
     fun openCamera() {
@@ -899,7 +950,7 @@ class PremsViewModel(
             .toSet()
         val profileByUid = profiles.associateBy { it.userId }
         val allTimeOrdered = profiles
-            .filter { !it.isCurrentlyBanned(nowMs) }
+            .filter { !it.isCurrentlyBanned(nowMs) && it.allTimePoints > 0L }
             .sortedWith(
                 compareByDescending<UserProfile> { it.allTimePoints }
                     .thenByDescending { it.firstPlaces }
@@ -911,7 +962,7 @@ class PremsViewModel(
 
         return when (period) {
             LeaderboardPeriod.DAY -> day
-                .filter { it.userId !in bannedUserIds }
+                .filter { it.userId !in bannedUserIds && it.points > 0L }
                 .sortedBy { it.capturedAt?.toDate()?.time ?: Long.MAX_VALUE }
                 .mapIndexed { index, cap ->
                     val latestProf = profileByUid[cap.userId]
@@ -979,6 +1030,74 @@ class PremsViewModel(
         }
     }
 
+    /**
+     * Builds monthly or yearly archive summaries sorted newest-first.
+     * Each period includes its highest-scoring non-banned player (> 0 pts) as the period's Prems.
+     */
+    fun buildArchiveSummaries(
+        allCaptures: List<MoonCapture>,
+        profiles: List<UserProfile>,
+        strings: AppStrings,
+        isYearly: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<PeriodArchiveSummary> {
+        val nowDate = java.util.Date(nowMs)
+        val currentKey = if (isYearly) {
+            PremsCatalog.currentYearKey(nowDate)
+        } else {
+            PremsCatalog.currentMonthKey(nowDate)
+        }
+        val bannedUserIds = profiles
+            .filter { it.isCurrentlyBanned(nowMs) }
+            .map { it.userId }
+            .toSet()
+        val profileByUid = profiles.associateBy { it.userId }
+        val allTimeRankByUid = profiles
+            .filter { !it.isCurrentlyBanned(nowMs) && it.allTimePoints > 0L }
+            .sortedWith(
+                compareByDescending<UserProfile> { it.allTimePoints }
+                    .thenByDescending { it.firstPlaces }
+                    .thenByDescending { it.totalCaptures }
+            )
+            .mapIndexed { idx, prof -> prof.userId to (idx + 1) }
+            .toMap()
+
+        val grouped = allCaptures
+            .filter { it.userId !in bannedUserIds }
+            .mapNotNull { cap ->
+                val rawKey = if (isYearly) {
+                    cap.yearKey.ifBlank { cap.dateKey.take(4) }
+                } else {
+                    cap.monthKey.ifBlank { cap.dateKey.take(7) }
+                }
+                val validLen = if (isYearly) 4 else 7
+                if (rawKey.length == validLen && rawKey <= currentKey) rawKey to cap else null
+            }
+            .groupBy(keySelector = { it.first }, valueTransform = { it.second })
+
+        val allKeys = (grouped.keys + currentKey)
+            .distinct()
+            .sortedDescending()
+
+        return allKeys.map { periodKey ->
+            val capturesInPeriod = grouped[periodKey].orEmpty()
+            val ranked = aggregateCaptures(
+                captures = capturesInPeriod,
+                profileByUid = profileByUid,
+                allTimeRankByUid = allTimeRankByUid,
+                myUid = currentUserId,
+                strings = strings
+            )
+            PeriodArchiveSummary(
+                periodKey = periodKey,
+                isYearly = isYearly,
+                isCompleted = periodKey < currentKey,
+                winner = ranked.firstOrNull(),
+                participantsCount = ranked.size
+            )
+        }
+    }
+
     private fun aggregateCaptures(
         captures: List<MoonCapture>,
         profileByUid: Map<String, UserProfile>,
@@ -987,6 +1106,7 @@ class PremsViewModel(
         strings: AppStrings
     ): List<RankedEntry> {
         val dailyWinnersByDate = captures
+            .filter { it.points > 0L }
             .groupBy { it.dateKey }
             .mapValues { (_, list) ->
                 list.minByOrNull { it.capturedAt?.toDate()?.time ?: Long.MAX_VALUE }?.userId
@@ -994,10 +1114,11 @@ class PremsViewModel(
 
         return captures
             .groupBy { it.userId }
-            .map { (uid, list) ->
+            .mapNotNull { (uid, list) ->
+                val totalPoints = list.sumOf { it.points }
+                if (totalPoints <= 0L) return@mapNotNull null
                 val latest = list.maxByOrNull { it.capturedAt?.toDate()?.time ?: 0L }
                 val latestProf = profileByUid[uid]
-                val totalPoints = list.sumOf { it.points }
                 val wins = list.count { dailyWinnersByDate[it.dateKey] == uid }
                 RankedEntry(
                     userId = uid,

@@ -296,6 +296,8 @@ private fun PremsAuthenticatedApp(
 
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
+    val selectedMonthKey by viewModel.selectedMonthKey.collectAsStateWithLifecycle()
+    val selectedYearKey by viewModel.selectedYearKey.collectAsStateWithLifecycle()
     val isCameraOpen by viewModel.isCameraOpen.collectAsStateWithLifecycle()
     val captureState by viewModel.captureState.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
@@ -313,6 +315,7 @@ private fun PremsAuthenticatedApp(
     val profileState by viewModel.userProfile.collectAsStateWithLifecycle()
     val publicProfilesState by viewModel.publicProfiles.collectAsStateWithLifecycle()
     val dayCapturesState by viewModel.dayCaptures.collectAsStateWithLifecycle()
+    val allPublicCapturesState by viewModel.allPublicCaptures.collectAsStateWithLifecycle()
     val monthCapturesState by viewModel.monthCaptures.collectAsStateWithLifecycle()
     val yearCapturesState by viewModel.yearCaptures.collectAsStateWithLifecycle()
     val settingsState by viewModel.userSettings.collectAsStateWithLifecycle()
@@ -616,6 +619,30 @@ private fun PremsAuthenticatedApp(
         }
     }
 
+    val liveCurrentDate = remember(nowMs) { java.util.Date(nowMs) }
+    val liveCurrentMonthKey = remember(liveCurrentDate) { PremsCatalog.currentMonthKey(liveCurrentDate) }
+    val liveCurrentYearKey = remember(liveCurrentDate) { PremsCatalog.currentYearKey(liveCurrentDate) }
+
+    val monthlyArchives = remember(allPublicCapturesState, publicProfilesState, s.language, nowMs) {
+        viewModel.buildArchiveSummaries(
+            allCaptures = (allPublicCapturesState as? UiState.Success)?.data.orEmpty(),
+            profiles = (publicProfilesState as? UiState.Success)?.data.orEmpty(),
+            strings = s,
+            isYearly = false,
+            nowMs = nowMs
+        )
+    }
+
+    val yearlyArchives = remember(allPublicCapturesState, publicProfilesState, s.language, nowMs) {
+        viewModel.buildArchiveSummaries(
+            allCaptures = (allPublicCapturesState as? UiState.Success)?.data.orEmpty(),
+            profiles = (publicProfilesState as? UiState.Success)?.data.orEmpty(),
+            strings = s,
+            isYearly = true,
+            nowMs = nowMs
+        )
+    }
+
     val allTimeLeaderboardState: UiState<List<RankedEntry>> = remember(
         publicProfilesState,
         s.language,
@@ -845,9 +872,15 @@ private fun PremsAuthenticatedApp(
                                 dayCaptures = (dayCapturesState as? UiState.Success)?.data.orEmpty(),
                                 bannedUserIds = bannedUserIds,
                                 todayDateKey = viewModel.todayDateKey,
-                                currentMonthKey = viewModel.currentMonthKey,
-                                currentYearKey = viewModel.currentYearKey,
+                                currentMonthKey = liveCurrentMonthKey,
+                                currentYearKey = liveCurrentYearKey,
+                                selectedMonthKey = selectedMonthKey,
+                                selectedYearKey = selectedYearKey,
+                                monthlyArchives = monthlyArchives,
+                                yearlyArchives = yearlyArchives,
                                 onSelectPeriod = { viewModel.selectPeriod(it) },
+                                onSelectMonth = { viewModel.selectMonth(it) },
+                                onSelectYear = { viewModel.selectYear(it) },
                                 onSelectSpotifyTrack = { selectedSpotifyTrack = it },
                                 onOpenPlayerCard = { selectedPlayerCardProfile = it },
                                 onOpenWorldMap = { showWorldMapSheet = true }

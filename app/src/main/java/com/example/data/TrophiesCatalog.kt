@@ -193,6 +193,60 @@ object PremsCatalog {
         }
     }
 
+    fun shiftMonthKey(monthKey: String, deltaMonths: Int): String {
+        return try {
+            val parsed = gameFormatter("yyyy-MM").parse(monthKey) ?: return monthKey
+            val cal = Calendar.getInstance(GAME_TIMEZONE).apply {
+                time = parsed
+                set(Calendar.DAY_OF_MONTH, 15)
+                add(Calendar.MONTH, deltaMonths)
+            }
+            gameFormatter("yyyy-MM").format(cal.time)
+        } catch (_: Exception) {
+            monthKey
+        }
+    }
+
+    fun shiftYearKey(yearKey: String, deltaYears: Int): String {
+        val year = yearKey.toIntOrNull() ?: return yearKey
+        return (year + deltaYears).coerceIn(2020, 2100).toString()
+    }
+
+    fun formatPremsOfMonthTitle(monthKey: String, language: AppLanguage = AppLanguage.FR): String {
+        val formatted = try {
+            val parsed = gameFormatter("yyyy-MM").parse(monthKey)
+            if (parsed != null) {
+                gameFormatter("MMMM yyyy", language.toLocale()).format(parsed)
+            } else {
+                monthKey
+            }
+        } catch (_: Exception) {
+            monthKey
+        }
+        return when (language) {
+            AppLanguage.FR -> {
+                val lower = formatted.lowercase(language.toLocale())
+                val firstChar = lower.firstOrNull()
+                val startsWithVowel = firstChar != null && firstChar in "aeiouyéèêàâîïôûù"
+                if (startsWithVowel) "Prems d'$lower" else "Prems de $lower"
+            }
+            AppLanguage.EN -> {
+                val cap = formatted.replaceFirstChar { it.uppercase(language.toLocale()) }
+                "$cap Prems"
+            }
+            AppLanguage.FI -> {
+                val lower = formatted.lowercase(language.toLocale())
+                "Prems • $lower"
+            }
+        }
+    }
+
+    fun formatPremsOfYearTitle(yearKey: String, language: AppLanguage = AppLanguage.FR): String = when (language) {
+        AppLanguage.FR -> "Prems de l'année $yearKey"
+        AppLanguage.EN -> "$yearKey Prems"
+        AppLanguage.FI -> "Vuoden $yearKey Prems"
+    }
+
     fun computeCurrentMoonPhase(
         language: AppLanguage = AppLanguage.FR,
         now: Date = Date()

@@ -51,13 +51,18 @@ import androidx.compose.ui.unit.dp
 import com.example.data.CountryCatalog
 import com.example.data.LeaderboardPeriod
 import com.example.data.MoonCapture
+import com.example.data.PeriodArchiveSummary
 import com.example.data.PremsCatalog
 import com.example.data.RankedEntry
 import com.example.data.SpotifyTrackInfo
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.ui.components.ArchivePeriodNavigatorBar
+import com.example.ui.components.ArchivePeriodPickerDialog
+import com.example.ui.components.ArchiveRecapRowCard
 import com.example.ui.components.CelestialCard
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.PeriodChampionHeroCard
 import com.example.ui.components.PlayerAvatar
 import com.example.ui.components.RankBadge
 import com.example.ui.components.SpotifyNowPlayingChip
@@ -86,13 +91,21 @@ fun LeaderboardScreen(
     todayDateKey: String,
     currentMonthKey: String,
     currentYearKey: String,
+    selectedMonthKey: String = currentMonthKey,
+    selectedYearKey: String = currentYearKey,
+    monthlyArchives: List<PeriodArchiveSummary> = emptyList(),
+    yearlyArchives: List<PeriodArchiveSummary> = emptyList(),
     onSelectPeriod: (LeaderboardPeriod) -> Unit,
+    onSelectMonth: (String) -> Unit = {},
+    onSelectYear: (String) -> Unit = {},
     onSelectSpotifyTrack: (SpotifyTrackInfo) -> Unit,
     onOpenPlayerCard: (UserProfile) -> Unit,
     onOpenWorldMap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val s = LocalAppStrings.current
+    var showMonthPicker by remember { mutableStateOf(false) }
+    var showYearPicker by remember { mutableStateOf(false) }
     val activeCountriesCount = remember(dayCaptures, bannedUserIds, s.language) {
         CountryCatalog.buildCountryStats(
             captures = dayCaptures.filter { it.userId !in bannedUserIds },
@@ -116,10 +129,12 @@ fun LeaderboardScreen(
         }
     }
 
+    val isSelectedMonthCompleted = selectedMonthKey < currentMonthKey
+    val isSelectedYearCompleted = selectedYearKey < currentYearKey
     val periodLabel = when (selectedPeriod) {
         LeaderboardPeriod.DAY -> PremsCatalog.formatFriendlyDate(todayDateKey, s.language)
-        LeaderboardPeriod.MONTH -> PremsCatalog.formatMonthLabel(currentMonthKey, s.language)
-        LeaderboardPeriod.YEAR -> "${s.lbSeasonPrefix} $currentYearKey"
+        LeaderboardPeriod.MONTH -> PremsCatalog.formatMonthLabel(selectedMonthKey, s.language)
+        LeaderboardPeriod.YEAR -> "${s.lbSeasonPrefix} $selectedYearKey"
         LeaderboardPeriod.ALL_TIME -> s.lbAllTimeLabel
     }
 
@@ -328,6 +343,62 @@ fun LeaderboardScreen(
                 }
             }
 
+            if (selectedPeriod == LeaderboardPeriod.MONTH) {
+                item {
+                    ArchivePeriodNavigatorBar(
+                        label = PremsCatalog.formatMonthLabel(selectedMonthKey, s.language),
+                        isCompleted = isSelectedMonthCompleted,
+                        canGoNext = selectedMonthKey < currentMonthKey,
+                        onPrevious = { onSelectMonth(PremsCatalog.shiftMonthKey(selectedMonthKey, -1)) },
+                        onNext = {
+                            val next = PremsCatalog.shiftMonthKey(selectedMonthKey, 1)
+                            onSelectMonth(if (next > currentMonthKey) currentMonthKey else next)
+                        },
+                        onOpenPicker = { showMonthPicker = true },
+                        onResetToCurrent = { onSelectMonth(currentMonthKey) },
+                        resetLabel = s.lbArchiveBackToCurrentMonth
+                    )
+                }
+                if (isSelectedMonthCompleted && entriesState is UiState.Success) {
+                    item {
+                        PeriodChampionHeroCard(
+                            periodKey = selectedMonthKey,
+                            isYearly = false,
+                            winner = entriesState.data.firstOrNull(),
+                            onOpenWinner = ::openEntryProfile
+                        )
+                    }
+                }
+            }
+
+            if (selectedPeriod == LeaderboardPeriod.YEAR) {
+                item {
+                    ArchivePeriodNavigatorBar(
+                        label = "${s.lbSeasonPrefix} $selectedYearKey",
+                        isCompleted = isSelectedYearCompleted,
+                        canGoNext = selectedYearKey < currentYearKey,
+                        onPrevious = { onSelectYear(PremsCatalog.shiftYearKey(selectedYearKey, -1)) },
+                        onNext = {
+                            val next = PremsCatalog.shiftYearKey(selectedYearKey, 1)
+                            onSelectYear(if (next > currentYearKey) currentYearKey else next)
+                        },
+                        onOpenPicker = { showYearPicker = true },
+                        onResetToCurrent = { onSelectYear(currentYearKey) },
+                        resetLabel = s.lbArchiveBackToCurrentYear
+                    )
+                }
+                if (isSelectedYearCompleted && entriesState is UiState.Success) {
+                    item {
+                        PeriodChampionHeroCard(
+                            periodKey = selectedYearKey,
+                            isYearly = true,
+                            winner = entriesState.data.firstOrNull(),
+                            onOpenWinner = ::openEntryProfile
+                        )
+                    }
+                }
+            }
+
             when (entriesState) {
                 is UiState.Loading -> {
                     item {
@@ -359,8 +430,8 @@ fun LeaderboardScreen(
                         item {
                             EmptyStateCard(
                                 icon = Icons.Rounded.EmojiEvents,
-                                title = s.lbEmptyTitle,
-                                subtitle = s.lbEmptySub
+                                title = s.lbUnrankedEmptyTitle,
+                                subtitle = s.lbUnrankedEmptySub
                             )
                         }
                     } else {
@@ -429,8 +500,8 @@ fun LeaderboardScreen(
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Rounded.EmojiEvents,
-                                    title = s.lbEmptyTitle,
-                                    subtitle = s.lbEmptySub
+                                    title = s.lbUnrankedEmptyTitle,
+                                    subtitle = s.lbUnrankedEmptySub
                                 )
                             }
                         } else {
@@ -458,9 +529,144 @@ fun LeaderboardScreen(
                     }
                 }
             }
+            // Past completed months recap section
+            if (selectedPeriod == LeaderboardPeriod.MONTH) {
+                val pastMonths = monthlyArchives.filter { it.isCompleted }
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    LeaderboardSectionHeader(
+                        title = s.lbArchiveMonthlyRecapTitle,
+                        badge = "${pastMonths.size}",
+                        accent = LunarGold,
+                        tag = "lb_monthly_recap_header"
+                    )
+                }
+                if (pastMonths.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.WorkspacePremium,
+                            title = s.lbArchiveNoWinner,
+                            subtitle = s.lbArchiveNoPastMonths
+                        )
+                    }
+                } else {
+                    items(pastMonths, key = { "recap_m_${it.periodKey}" }) { summary ->
+                        ArchiveRecapRowCard(
+                            summary = summary,
+                            isSelected = summary.periodKey == selectedMonthKey,
+                            onSelect = { onSelectMonth(summary.periodKey) }
+                        )
+                    }
+                }
+            }
+
+            // Past completed years recap section
+            if (selectedPeriod == LeaderboardPeriod.YEAR) {
+                val pastYears = yearlyArchives.filter { it.isCompleted }
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    LeaderboardSectionHeader(
+                        title = s.lbArchiveYearlyRecapTitle,
+                        badge = "${pastYears.size}",
+                        accent = LunarGold,
+                        tag = "lb_yearly_recap_header"
+                    )
+                }
+                if (pastYears.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.WorkspacePremium,
+                            title = s.lbArchiveNoWinner,
+                            subtitle = s.lbArchiveNoPastYears
+                        )
+                    }
+                } else {
+                    items(pastYears, key = { "recap_y_${it.periodKey}" }) { summary ->
+                        ArchiveRecapRowCard(
+                            summary = summary,
+                            isSelected = summary.periodKey == selectedYearKey,
+                            onSelect = { onSelectYear(summary.periodKey) }
+                        )
+                    }
+                }
+            }
+
+            // Hall of Fame recap on All-Time view
+            if (selectedPeriod == LeaderboardPeriod.ALL_TIME) {
+                val hallItems = (yearlyArchives.filter { it.isCompleted } + monthlyArchives.filter { it.isCompleted }.take(6))
+                if (hallItems.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        LeaderboardSectionHeader(
+                            title = s.lbArchiveHallOfFameTitle,
+                            badge = "${hallItems.size}",
+                            accent = LunarGold,
+                            tag = "lb_hall_of_fame_header"
+                        )
+                    }
+                    items(hallItems, key = { "hof_${it.isYearly}_${it.periodKey}" }) { summary ->
+                        ArchiveRecapRowCard(
+                            summary = summary,
+                            isSelected = false,
+                            onSelect = {
+                                if (summary.isYearly) {
+                                    onSelectYear(summary.periodKey)
+                                    onSelectPeriod(LeaderboardPeriod.YEAR)
+                                } else {
+                                    onSelectMonth(summary.periodKey)
+                                    onSelectPeriod(LeaderboardPeriod.MONTH)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
             item { Spacer(Modifier.height(12.dp)) }
             }
         }
+    }
+
+    if (showMonthPicker) {
+        val monthPickerOptions = monthlyArchives.ifEmpty {
+            listOf(
+                PeriodArchiveSummary(
+                    periodKey = currentMonthKey,
+                    isYearly = false,
+                    isCompleted = false,
+                    winner = null,
+                    participantsCount = 0
+                )
+            )
+        }
+        ArchivePeriodPickerDialog(
+            title = s.lbArchivePickerTitleMonth,
+            summaries = monthPickerOptions,
+            selectedKey = selectedMonthKey,
+            onSelect = { onSelectMonth(it) },
+            onDismiss = { showMonthPicker = false }
+        )
+    }
+
+    if (showYearPicker) {
+        val yearPickerOptions = yearlyArchives.ifEmpty {
+            listOf(
+                PeriodArchiveSummary(
+                    periodKey = currentYearKey,
+                    isYearly = true,
+                    isCompleted = false,
+                    winner = null,
+                    participantsCount = 0
+                )
+            )
+        }
+        ArchivePeriodPickerDialog(
+            title = s.lbArchivePickerTitleYear,
+            summaries = yearPickerOptions,
+            selectedKey = selectedYearKey,
+            onSelect = { onSelectYear(it) },
+            onDismiss = { showYearPicker = false }
+        )
     }
 }
 

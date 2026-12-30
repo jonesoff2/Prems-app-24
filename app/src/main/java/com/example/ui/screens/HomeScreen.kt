@@ -757,7 +757,8 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(6.dp))
 
-                if (dayCaptures.isEmpty()) {
+                val rankedDayCaptures = dayCaptures.filter { it.points > 0L }
+                if (rankedDayCaptures.isEmpty()) {
                     EmptyStateCard(
                         icon = Icons.Rounded.CameraAlt,
                         title = s.homePodiumEmptyTitle,
@@ -769,7 +770,7 @@ fun HomeScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            dayCaptures.take(3).forEachIndexed { index, capture ->
+                            rankedDayCaptures.take(3).forEachIndexed { index, capture ->
                                 val timeText = capture.capturedAt?.toDate()?.time
                                     ?.let { PremsCatalog.formatTimeOfDay(it) } ?: "--:--"
                                 Row(

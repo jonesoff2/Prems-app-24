@@ -441,10 +441,11 @@ fun PlayerAvatar(
 
 @Composable
 fun RankBadge(rank: Int, modifier: Modifier = Modifier) {
-    val (bg, fg) = when (rank) {
-        1 -> MedalGold.copy(alpha = 0.2f) to MedalGold
-        2 -> MedalSilver.copy(alpha = 0.2f) to MedalSilver
-        3 -> MedalBronze.copy(alpha = 0.2f) to MedalBronze
+    val (bg, fg) = when {
+        rank <= 0 -> Color(0xFF1B2438) to MaterialTheme.colorScheme.onSurfaceVariant
+        rank == 1 -> MedalGold.copy(alpha = 0.2f) to MedalGold
+        rank == 2 -> MedalSilver.copy(alpha = 0.2f) to MedalSilver
+        rank == 3 -> MedalBronze.copy(alpha = 0.2f) to MedalBronze
         else -> Color(0xFF1B2438) to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
@@ -455,7 +456,7 @@ fun RankBadge(rank: Int, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "#$rank",
+            text = if (rank > 0) "#$rank" else "—",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = fg
